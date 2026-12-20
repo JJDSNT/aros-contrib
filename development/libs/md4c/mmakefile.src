@@ -1,0 +1,73 @@
+# Copyright (C) 2026, The AROS Development Team. All rights reserved.
+# $Id$
+
+#
+#  MD4C (https://github.com/mity/md4c), a CommonMark and GFM parser, built as
+#  static link libraries for the AROS SDK: md4c, the parser, and md4c-html,
+#  which also has the table of the named entities. MIT licence, see LICENSE.md
+#  in the archive, which is installed as Licenses/MD4C.txt.
+#
+#  v0.6.0-aros.diff is upstream's own correction of tabs in code and HTML
+#  blocks (https://github.com/mity/md4c/pull/448, commit 2671f25), adapted to
+#  0.6.0. Remove it with the first release that has the correction.
+#
+
+include $(SRCDIR)/config/aros-contrib.cfg
+
+MD4CVERSION      := 0.6.0
+MD4CARCHBASE     := v$(MD4CVERSION)
+# The archive of the tag unpacks to md4c-<version>
+MD4CSRCSUBDIR    := md4c-$(MD4CVERSION)
+MD4CREPOSITORIES := https://github.com/mity/md4c/archive/refs/tags
+MD4CPATCHFILE    := $(MD4CARCHBASE)-aros.diff
+# fetch fails on a missing patch, so only name it when it exists
+ifneq ($(wildcard $(SRCDIR)/$(CURDIR)/$(MD4CPATCHFILE)),)
+MD4CPATCHSPEC    := $(MD4CPATCHFILE):$(MD4CSRCSUBDIR):-p1
+else
+MD4CPATCHSPEC    := ::
+endif
+MD4CARCHSRCDIR   := $(PORTSDIR)/md4c/$(MD4CSRCSUBDIR)
+
+#MM- contrib-development : contrib-development-libs-md4c
+#MM- contrib-development-libs-md4c : linklibs-md4c linklibs-md4c-html
+#MM linklibs-md4c : development-md4c-fetch development-md4c-includes development-md4c-files
+#MM linklibs-md4c-html : development-md4c-fetch development-md4c-includes
+#MM development-md4c-includes : development-md4c-fetch
+#MM development-md4c-files : development-md4c-fetch
+
+%fetch mmake=development-md4c-fetch archive=$(MD4CARCHBASE) \
+    destination=$(PORTSDIR)/md4c location=$(PORTSSOURCEDIR)/md4c \
+    archive_origins=$(MD4CREPOSITORIES) suffixes="tar.gz" \
+    patches_specs=$(MD4CPATCHSPEC)
+
+%create_patch mmake=development-md4c-create-patch \
+    archive=$(MD4CARCHBASE) suffixes="tar.gz" srcdir=$(MD4CSRCSUBDIR) \
+    location=$(PORTSSOURCEDIR)/md4c destination=$(PORTSDIR)/md4c
+
+USER_CPPFLAGS := -DMD4C_USE_UTF8
+
+%build_linklib mmake=linklibs-md4c libname=md4c \
+    files="$(MD4CARCHSRCDIR)/src/md4c"
+%build_linklib mmake=linklibs-md4c-html libname=md4c-html \
+    files="$(addprefix $(MD4CARCHSRCDIR)/src/,md4c-html entity)"
+
+INCLUDE_FILES := md4c.h md4c-html.h entity.h
+%copy_includes mmake=development-md4c-includes dir=$(MD4CARCHSRCDIR)/src includes=$(INCLUDE_FILES)
+
+$(AROS_DEVELOPER)/Licenses/MD4C.txt : $(MD4CARCHSRCDIR)/LICENSE.md
+	%mkdir_q dir=$(AROS_DEVELOPER)/Licenses
+	$(Q)$(CP) $< $@
+
+$(AROS_LIB)/pkgconfig/%.pc : $(MD4CARCHSRCDIR)/src/%.pc.in
+	%mkdir_q dir=$(AROS_LIB)/pkgconfig
+	$(Q)$(SED) -e 's|@CMAKE_INSTALL_PREFIX@|/Developer|g' \
+	    -e 's|@PKGCONFIG_LIBDIR@|$${prefix}/lib|g' \
+	    -e 's|@PKGCONFIG_INCLUDEDIR@|$${prefix}/include|g' \
+	    -e 's|@PROJECT_NAME@|MD4C|g' -e 's|@PROJECT_VERSION@|$(MD4CVERSION)|g' \
+	    -e 's|@PROJECT_HOMEPAGE_URL@|https://github.com/mity/md4c|g' $< > $@
+
+#MM
+development-md4c-files : $(AROS_DEVELOPER)/Licenses/MD4C.txt \
+    $(AROS_LIB)/pkgconfig/md4c.pc $(AROS_LIB)/pkgconfig/md4c-html.pc
+
+%common
